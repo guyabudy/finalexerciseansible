@@ -1,0 +1,27 @@
+# 1. הגדרת הפלאגין
+plugin: aws_ec2
+
+# 2. אזורי חיפוש
+regions:
+  - us-east-1
+
+# 3. סינון (החלק הכי חשוב!)
+filters:
+  # נביא רק שרתים שפועלים כרגע
+  instance-state-name: running
+  # נביא רק שרתים ששייכים לך (לפי התגית Owner)
+  tag:Owner: Guy
+
+# 4. יצירת קבוצות אוטומטית
+keyed_groups:
+  # צור קבוצה לכל שירות (למשל: service_nginx, service_db)
+  - key: tags.Service
+    prefix: service
+  # צור קבוצה לפי שם השרת
+  - key: tags.Name
+    prefix: tag_name
+
+# 5. הגדרות חיבור
+compose:
+  # תגיד לאנסיבל להשתמש בכתובת הציבורית כדי להתחבר
+  ansible_host: public_ip_address

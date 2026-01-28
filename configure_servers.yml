@@ -1,0 +1,66 @@
+---
+- name: Configure Instances based on AWS Tags
+  hosts: all
+  become: yes
+  gather_facts: yes
+
+  tasks:
+    # 0. התיקון שהוספנו: רענון רשימת החבילות לפני הכל
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600 # אופציונלי: מונע עדכון חוזר אם עבר פחות משעה
+
+    # 1. בדיקת בטיחות
+    - name: Stop play if Owner tag is not Guy
+      meta: end_host
+      when: tags.Owner is not defined or tags.Owner != 'Guy'
+
+    # 2. הגדרת שם השרת
+    - name: Set system hostname
+      hostname:
+        name: "{{ tags.Name }}"
+      when: tags.Name is defined
+
+    # 3. התקנת התשתית (docker.io) לפי תגית Service
+    - name: Install service based on tag
+      package:
+        name: "{{ tags.Service }}{{ '=' + tags.Version if (tags.Version is defined and tags.Version | length > 0) else '' }}"
+        state: present
+      when: tags.Service is defined
+
+    # 4. התקנת ספריית פייתון לדוקר
+    - name: Install Python Docker library
+      package:
+        name: python3-docker
+        state: present
+      when: tags.DockerImage is defined
+
+    # 5. הגדרת ה-Cron Job
+    - name: Setup auto-restart cron job
+      cron:
+        name: "Scheduled Restart from AWS Tag"
+        job: "/sbin/reboot"
+        minute: "{{ tags.Restart.split(' ')[0] }}"
+        hour: "{{ tags.Restart.split(' ')[1] }}"
+        day: "{{ tags.Restart.split(' ')[2] }}"
+        month: "{{ tags.Restart.split(' ')[3] }}"
+        weekday: "{{ tags.Restart.split(' ')[4] }}"
+      when: tags.Restart is defined
+
+    # 6. וידוא שהשירות (דוקר) דלוק
+    - name: Ensure service is started and enabled
+      service:
+        name: "{{ 'mysql' if 'mysql' in tags.Service else 'docker' if 'docker' in tags.Service else tags.Service }}"
+        state: started
+        enabled: yes
+      when: tags.Service is defined
+
+    # 7. הבונוס: הרצת הקונטיינר לפי תגית DockerImage
+    - name: Run container based on DockerImage tag
+      community.docker.docker_container:
+        name: "{{ tags.Name }}-container"
+        image: "{{ tags.DockerImage }}"
+        state: started
+        restart_policy: always
+      when: tags.DockerImage is defined
